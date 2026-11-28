@@ -45,6 +45,12 @@ class EditContentLicensePermissionTests(TutorialTestMixin, TestCase):
         response = self.client.post(self.form_url, self.form_data)
         self.assertRedirects(response, self.content_url)
 
+    def test_get_request(self):
+        """Test that this view should not be called with an HTTP GET request."""
+        self.client.force_login(self.author)
+        response = self.client.get(self.form_url)
+        self.assertEqual(response.status_code, 405)
+
     def test_authenticated_staff(self):
         """Test that on form submission, staffs are redirected to the content page."""
         self.client.force_login(self.staff)

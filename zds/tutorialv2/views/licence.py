@@ -77,6 +77,7 @@ class EditContentLicense(LoginRequiredMixin, SingleContentFormViewMixin):
     form_class = EditContentLicenseForm
     success_message_license = _("La licence de la publication a bien été changée.")
     success_message_profile_update = _("Votre licence préférée a bien été mise à jour.")
+    http_method_names = ["post"]
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
