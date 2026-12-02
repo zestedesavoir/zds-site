@@ -81,22 +81,28 @@ Actuellement, si l'on souhaite tester la connexion à Google en local il faut ut
 Les membres dans les environnement de test et de développement
 ==============================================================
 
-Afin de faciliter les procédures de test en local, 8 utilisateurs ont été créés via la fixture ``users.yaml`` (utilisateur/mot de passe):
+Afin de faciliter les procédures de test en local, plusieurs membres sont créés via la fixture ``users.yaml``. La liste suivante détaille les spécificité de chaque membre (le mot de passe est identique au pseudo) :
 
-- user/user : utilisateur normal
-- staff/staff : utilisateur avec les droits d'un staff
-- admin/admin : utilisateur avec les droits d'un staff et d'un admin
-- anonymous/anonymous : utilisateur qui permet l'anonymisation des messages sur les forums, dans les commentaires d'articles et de tutoriels ainsi que dans les MP
-- external/external : utilisateur qui permet de récupérer les tutoriels d'anciens membres et/ou de publier des tutoriels externes.
-- ïtrema/ïtrema : utilisateur de test supplémentaire sans droit
-- decal/decal: un compte qui possède un identifiant ``Profile`` différent de l'identifiant ``user`` pour permettre de tester le cas où ces identifiants sont différents
-- dev/dev : utilisateur dans le groupe des développeurs
+- ``admin`` : membre avec les droits d'un staff et d'un admin
+- ``staff`` : membre avec les droits d'un staff
+- ``user`` : membre normal
+- ``ïtrema`` : membre de test supplémentaire sans droit, qui aime bien l'UTF-8
+- ``decal`` : un compte qui possède un identifiant ``Profile`` différent de l'identifiant ``user`` pour permettre de tester le cas où ces identifiants sont différents
+- ``dev`` : membre dans le groupe des développeurs
 
-Pour que ces membres soient ajoutés à la base de données, il est donc nécéssaire d'exécuter la commande suivante, à la racine du site :
+Deux comptes particuliers supplémentaires sont également créés :
+
+- ``anonymous`` : compte qui permet l'anonymisation des messages sur les forums, dans les commentaires d'articles et de tutoriels ainsi que dans les MP
+- ``external`` : compte qui permet de récupérer les tutoriels d'anciens membres et/ou de publier des tutoriels externes.
+
+De plus, la génération de fixtures crée également les membres ``user1`` à ``user10``.
+
+Si le site a été installé à l'aide du script fourni, tous ces membres ont été automatiquement créés. Les commandes pour générer ces faux membres sont :
 
 .. sourcecode:: bash
 
     python manage.py loaddata fixtures/users.yaml
+    python manage.py load_fixtures --member
 
 .. attention::
 

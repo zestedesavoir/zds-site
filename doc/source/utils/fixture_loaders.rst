@@ -43,16 +43,9 @@ Nous possédons un ensemble de données sérialisées dans le dossier fixtures 
 - ``categories.yaml`` : contient le chargement de 3 catégories de tutoriels, 2 sous-catégories de tutoriels rangées dans les bonnes catégories parentes ;
 - ``forums.yaml`` : contient le chargement de 4 catégories de forum et de 10 forums dans ces catégories ;
 - ``licences.yaml`` : contient le chargement des licences, identiques à celles utilisées en production ;
-- ``mps.yaml`` : **nécessite le chargement des users**, contient la création d'un MP d'un membre à un admin ;
-- ``topics.yaml``: **nécessite le chargement des users**, contient la création de plusieurs topics dans les forums dont un résolu ;
-- ``users.yaml``: Crée 6 utilisateurs :
-    - admin/admin avec les droits d'administration
-    - staff/staff faisant partie du groupe staff
-    - user/user un utilisateur normal et sans problème
-    - ïtrema/ïtrema un utilisateur normal, sans problème mais qui aime l'utf8
-    - Anonymous/anonymous : le compte d'anonymisation
-    - External/external: le compte pour accueillir les cours externes des auteurs ne voulant pas devenir membre ou quittant le site
-    - decal/decal: le compte qui possède un identifiant ``Profile`` différent de l'identifiant ``user`` pour permettre de tester des cas ou ces id sont différents
+- ``users.yaml``: contient le chargement de plusieurs membres, décrits `ici <../back-end/member.html#les-membres-dans-les-environnement-de-test-et-de-developpement>`_ ;
+- ``mps.yaml`` : **nécessite le chargement des membres**, contient la création d'un MP d'un membre à un admin ;
+- ``topics.yaml``: **nécessite le chargement des membres**, contient la création de plusieurs topics dans les forums dont un résolu ;
 - ``oauth_applications.yaml``: crée une application de test `pour l'API <../api.html>`_:
     - ``client_id``: ``w14aIFqE7z90ti1rXE8hCRMRUOPBP4rXpfLZIKmT`` ;
     - ``client_secret``: ``0q4ee800NWs8cSHa0FIbkTLwEncMqYHOCAxNkt9zRmd10bRk1J18TkbviO5QHy2b66ggzyLADm79tJw5BQf2XfApPnk0nogcFaYhtNO33uNlzzT8sXfxu3zzBFu5Wejv``.

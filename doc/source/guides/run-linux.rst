@@ -43,7 +43,7 @@ Il suffit tout simplement d'écrire :
 
 Ensuite, ouvrez votre navigateur et aller au choix sur http://localhost:8000 ou http://127.0.0.1:8000.
 
-Vous pouvez vous connecter avec le membre ``user``, le membre ``staff`` ou n'importe quel autre membre présent sur http://localhost:8000/membres/ ; le mot de passe est toujours identique au pseudo.
+Vous pouvez vous connecter avec le membre ``user``, le membre ``staff`` ou n'importe quel autre membre présent sur http://localhost:8000/membres/ ; le mot de passe est toujours identique au pseudo. Les spécificités des membres pré-existants sont décrites `ici <../back-end/member.html#les-membres-dans-les-environnement-de-test-et-de-developpement>`_ 
 
 .. note::
 
