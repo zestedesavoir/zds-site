@@ -90,7 +90,7 @@ En savoir plus sur l'installation
 
 Si le fonctionnement du script d'installation vous intéresse, je vous invite à lire `cette page détaillée <../install/install-linux.html>`_.
 
-Aller plus loin
+Ensuite
 ===============
 
 Vous avez réussi à installer Zeste de Savoir ? Il est maintenant temps de `le lancer <run-linux.html>`_ !
