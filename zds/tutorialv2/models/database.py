@@ -1,4 +1,5 @@
 import contextlib
+import json
 import logging
 import os
 import shutil
@@ -8,11 +9,13 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.db import models
 from django.db.models import CASCADE
 from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 from django.dispatch import receiver
 from django.http import Http404
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.translation import gettext_lazy as _
@@ -1030,6 +1033,207 @@ class PublishedContent(AbstractSearchIndexableModel, TemplatableContentModelMixi
     @property
     def last_publication_date(self):
         return max(self.publication_date, self.update_date or datetime.min)
+
+    # primary schema.org type for each kind of published content
+    JSON_LD_BASE_TYPES = {"TUTORIAL": "Book", "ARTICLE": "Article", "OPINION": "BlogPosting"}
+    # schema.org/learningResourceType for each kind of published content
+    JSON_LD_RESOURCE_TYPES = {"TUTORIAL": "tutorial", "ARTICLE": "article"}
+    # average reading speed (words per minute) used to compute schema.org/timeRequired
+    JSON_LD_WORDS_PER_MINUTE = 200
+    # average number of signs (characters, spaces included) per word in french
+    JSON_LD_SIGNS_PER_WORD = 5
+
+    def get_json_ld(self, container=None) -> str:
+        """
+        Build the JSON-LD structured data (schema.org) of the published content, or of one of its
+        containers (a part or a chapter) when ``container`` is given.
+
+        The primary ``@type`` depends on the content type (``Book`` for tutorials, ``Article`` for
+        articles, ``BlogPosting`` for opinions). The ``resource_type_hint`` of the content goals are
+        added as ``additionalType`` (schema.org expects types such as ``LearningResource`` to be used
+        as an addition to a primary type, not as a primary type). Parts and chapters are typed
+        ``Chapter`` and linked with ``hasPart``/``isPartOf`` through light ``@id`` references, so that
+        pages stay small.
+
+        The result only changes when the content is republished or when the displayed container
+        changes, so it is cached: the cache key embeds the primary key, the public sha, the
+        publication/update dates and the container path. Default TTL is 30d.
+
+        :param container: an optional ``Container`` of the public version, to describe this part or
+            chapter instead of the whole content
+        :return: the structured data serialized as a JSON string, safe to embed in a ``<script>`` tag
+        """
+        site_url = settings.ZDS_APP["site"]["url"].rstrip("/")
+        publication_date = self.publication_date or self.content.creation_date
+        update_date = self.update_date or publication_date
+        base_url = self.get_absolute_url_online()
+        container_path = container.get_url_path() if container is not None else ""
+        # creating the json can take time at the scale of a request so caching seems to be a good
+        # thing here; the jsonld only changes when the content is republished (sha_public) or when
+        # the displayed container changes.
+        cache_key = "json_ld_{}_{}_{}_{}_{}".format(
+            self.pk,
+            self.sha_public,
+            publication_date.timestamp(),
+            update_date.timestamp(),
+            container_path,
+        )
+        json_ld = cache.get(cache_key)
+        if json_ld is not None:
+            return json_ld
+
+        if container is not None:
+            data = self._get_json_ld_container_data(container, site_url, base_url)
+        else:
+            data = self._get_json_ld_content_data(site_url, base_url, publication_date, update_date)
+
+        # prevent json from breaking HTML as the json_ld is marked as safe
+        json_ld = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        cache.set(cache_key, json_ld, 30 * 24 * 60 * 60)
+        return json_ld
+
+    def _json_ld_types(self):
+        """
+        :return: the primary schema.org ``@type`` of the content and its additional types (from the
+            ``resource_type_hint`` of its goals)
+        :rtype: tuple[str, list[str]]
+        """
+        primary_type = self.JSON_LD_BASE_TYPES.get(self.content_type, "Article")
+        additional_types = []
+        hints = (
+            self.content.goals.filter(resource_type_hint__isnull=False)
+            .order_by("position")
+            .values_list("resource_type_hint", flat=True)
+        )
+        for hint in hints:
+            if hint != primary_type and hint not in additional_types:
+                additional_types.append(hint)
+        return primary_type, additional_types
+
+    @staticmethod
+    def _json_ld_additional_types(data, additional_types):
+        """Add the goals ``resource_type_hint`` as ``additionalType`` of the given entity."""
+        if additional_types:
+            data["additionalType"] = additional_types[0] if len(additional_types) == 1 else additional_types
+
+    def _json_ld_license(self):
+        """Map the licence code to its canonical URL (creativecommons.org) when possible."""
+        licence = self.content.licence
+        if not licence or not licence.code:
+            return None
+        code = licence.code.strip().upper()
+        if code in ("CC0", "CC 0"):
+            return "https://creativecommons.org/publicdomain/zero/1.0/"
+        if code.startswith("CC "):
+            return f"https://creativecommons.org/licenses/{code[3:].strip().lower()}/4.0/"
+        return None
+
+    def _json_ld_common_props(self, site_url):
+        """Properties shared by the content entity and its containers (parts/chapters)."""
+        return {
+            "inLanguage": "fr",
+            "isAccessibleForFree": True,
+            "author": [
+                {
+                    "@type": "Person",
+                    "name": author.username,
+                    "url": "{}{}".format(site_url, reverse("member-detail", kwargs={"user_name": author.username})),
+                }
+                for author in self.authors.all()
+            ],
+            "publisher": {
+                "@type": "Organization",
+                "name": settings.ZDS_APP["site"]["literal_name"],
+                "url": site_url + "/",
+                "logo": {"@type": "ImageObject", "url": "{}{}".format(site_url, static("images/logo.png"))},
+            },
+        }
+
+    def _json_ld_container_stub(self, container, site_url, base_url):
+        """A light reference to a container (part/chapter), fully described on its own page."""
+        url = f"{site_url}{container.get_url_path(base_url)}"
+        return {
+            "@type": "Chapter",
+            "@id": url,
+            "url": url,
+            "name": container.title,
+            "position": container.position_in_parent,
+        }
+
+    def _get_json_ld_content_data(self, site_url, base_url, publication_date, update_date):
+        """JSON-LD entity of the whole published content."""
+        primary_type, additional_types = self._json_ld_types()
+        url = f"{site_url}{base_url}"
+        versioned = self.versioned_model
+        if versioned is None:
+            try:
+                versioned = self.load_public_version_or_404()
+            except (Http404, OSError):
+                versioned = None
+        data = {
+            "@context": "https://schema.org",
+            "@type": primary_type,
+            "@id": url,
+            "url": url,
+            "mainEntityOfPage": url,
+            "headline": versioned.title if versioned is not None else self.content.title,
+            "description": versioned.description if versioned is not None else self.content.description,
+            "datePublished": publication_date.isoformat(),
+            "dateModified": update_date.isoformat(),
+        }
+        data.update(self._json_ld_common_props(site_url))
+        self._json_ld_additional_types(data, additional_types)
+        resource_type = self.JSON_LD_RESOURCE_TYPES.get(self.content_type)
+        if resource_type:
+            data["learningResourceType"] = resource_type
+        license_url = self._json_ld_license()
+        if license_url:
+            data["license"] = license_url
+        tags = list(self.content.tags.values_list("title", flat=True))
+        if tags:
+            data["teaches"] = [{"@type": "DefinedTerm", "name": tag} for tag in tags]
+        subcategories = list(self.content.subcategory.values_list("title", flat=True))
+        if subcategories:
+            data["about"] = [{"@type": "DefinedTerm", "name": subcategory} for subcategory in subcategories]
+        if self.char_count:
+            # char_count is computed at publication time, no file access needed here
+            words = max(1, round(self.char_count / self.JSON_LD_SIGNS_PER_WORD))
+            data["wordCount"] = words
+            data["timeRequired"] = f"PT{max(1, round(words / self.JSON_LD_WORDS_PER_MINUTE))}M"
+        if versioned is not None and versioned.has_sub_containers():
+            data["hasPart"] = [self._json_ld_container_stub(child, site_url, base_url) for child in versioned.children]
+        return data
+
+    def _get_json_ld_container_data(self, container, site_url, base_url):
+        """JSON-LD entity of a container (part or chapter) of the published content."""
+        primary_type, additional_types = self._json_ld_types()
+        url = f"{site_url}{container.get_url_path(base_url)}"
+        data = {
+            "@context": "https://schema.org",
+            "@type": "Chapter",
+            "@id": url,
+            "url": url,
+            "mainEntityOfPage": url,
+            "name": container.title,
+            "position": container.position_in_parent,
+        }
+        data.update(self._json_ld_common_props(site_url))
+        self._json_ld_additional_types(data, additional_types)
+        parent = container.parent
+        if parent is None or parent.is_top_container():
+            # a top-level container (a part) is part of the content itself
+            content_url = f"{site_url}{base_url}"
+            data["isPartOf"] = {
+                "@type": primary_type,
+                "@id": content_url,
+                "url": content_url,
+                "name": self.content.title,
+            }
+        else:
+            data["isPartOf"] = self._json_ld_container_stub(parent, site_url, base_url)
+        if container.has_sub_containers():
+            data["hasPart"] = [self._json_ld_container_stub(child, site_url, base_url) for child in container.children]
+        return data
 
     @classmethod
     def get_search_document_schema(cls):

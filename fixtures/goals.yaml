@@ -5,6 +5,7 @@
         description: Publications pour comprendre quelque chose à quelque chose d'autre.
         position: 0
         slug: comprendre
+        resource_type_hint: LearningResource
 -   model: tutorialv2.Goal
     pk: 2
     fields:
@@ -19,6 +20,7 @@
         description: Qui n'apprend rien n'a rien.
         position: 2
         slug: apprendre
+        resource_type_hint: LearningResource
 -   model: tutorialv2.Goal
     pk: 4
     fields:

@@ -1,5 +1,8 @@
+import re
 import warnings
+from json import loads
 
+from django.conf import settings
 from django.test import TestCase
 from django.test.utils import override_settings
 from django.urls import reverse
@@ -176,6 +179,36 @@ class PagesGuestTests(TestCase):
         )
 
         self.assertEqual(result.status_code, 200)
+
+    def test_home_json_ld(self):
+        """The home page embeds a WebSite JSON-LD with the ISSN of the editor and a SearchAction"""
+        result = self.client.get(reverse("homepage"))
+        self.assertEqual(result.status_code, 200)
+
+        match = re.search(
+            r'<script type="application/ld\+json">(.*?)</script>', result.content.decode("utf-8"), re.DOTALL
+        )
+        self.assertIsNotNone(match, "No JSON-LD script found on the home page")
+        data = loads(match.group(1))
+
+        site = settings.ZDS_APP["site"]
+        site_url = site["url"].rstrip("/")
+        self.assertEqual(data["@context"], "https://schema.org")
+        self.assertEqual(data["@type"], "WebSite")
+        self.assertEqual(data["@id"], site_url + "/#website")
+        self.assertEqual(data["url"], site_url + "/")
+        self.assertEqual(data["name"], site["literal_name"])
+        self.assertEqual(data["description"], site["long_description"])
+        self.assertEqual(data["inLanguage"], "fr")
+        self.assertEqual(data["issn"], site["editor"]["issn"])
+        self.assertEqual(data["publisher"]["@type"], "Organization")
+        self.assertEqual(data["publisher"]["url"], "{}{}".format(site_url, reverse("pages-association")))
+        action = data["potentialAction"]
+        self.assertEqual(action["@type"], "SearchAction")
+        self.assertEqual(action["query-input"], "required name=search_term_string")
+        self.assertEqual(
+            action["target"]["urlTemplate"], "{}{}?q={{search_term_string}}".format(site_url, reverse("search:query"))
+        )
 
     def test_url_eula(self):
         """Test: check that eula page is alive."""

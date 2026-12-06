@@ -1,4 +1,5 @@
 import datetime
+import re
 from copy import deepcopy
 from json import loads
 
@@ -11,7 +12,12 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from zds import json_handler
-from zds.forum.tests.factories import ForumCategoryFactory, ForumFactory
+from zds.forum.tests.factories import (
+    ForumCategoryFactory,
+    ForumFactory,
+    create_category_and_forum,
+    create_topic_in_forum,
+)
 from zds.gallery.tests.factories import UserGalleryFactory
 from zds.member.tests.factories import ProfileFactory, StaffProfileFactory, UserFactory
 from zds.mp.models import PrivateTopic, is_privatetopic_unread
@@ -30,6 +36,7 @@ from zds.tutorialv2.tests.factories import (
     ContainerFactory,
     ContentReactionFactory,
     ExtractFactory,
+    GoalFactory,
     HelpWritingFactory,
     PublishableContentFactory,
     PublishedContentFactory,
@@ -1840,6 +1847,174 @@ class PublishedContentTests(TutorialTestMixin, TestCase):
         )
         self.assertEqual(result.status_code, 200)
         self.check_images_socials(result, "media/galleries/", self.chapter1.title, self.tuto.description)
+
+    def extract_json_ld(self, result):
+        match = re.search(
+            r'<script type="application/ld\+json">(.*?)</script>', result.content.decode("utf-8"), re.DOTALL
+        )
+        self.assertIsNotNone(match, "No JSON-LD script found in the page")
+        return loads(match.group(1))
+
+    def test_json_ld_on_online_pages(self):
+        """JSON-LD structured data must be present on the online pages of published contents"""
+        self.client.logout()
+        site_url = settings.ZDS_APP["site"]["url"].rstrip("/")
+        content_url = "{}{}".format(
+            site_url, reverse("tutorial:view", kwargs={"pk": self.tuto.pk, "slug": self.tuto.slug})
+        )
+
+        # online tutorial page
+        result = self.client.get(reverse("tutorial:view", kwargs={"pk": self.tuto.pk, "slug": self.tuto.slug}))
+        self.assertEqual(result.status_code, 200)
+
+        data = self.extract_json_ld(result)
+        self.assertEqual(data["@context"], "https://schema.org")
+        self.assertEqual(data["@type"], "Book")
+        self.assertEqual(data["@id"], content_url)
+        self.assertEqual(data["url"], content_url)
+        self.assertEqual(data["headline"], self.tuto.title)
+        self.assertEqual(data["description"], self.tuto.description)
+        self.assertEqual(data["datePublished"], self.published.publication_date.isoformat())
+        expected_update_date = self.published.update_date or self.published.publication_date
+        self.assertEqual(data["dateModified"], expected_update_date.isoformat())
+        self.assertEqual(data["inLanguage"], "fr")
+        self.assertTrue(data["isAccessibleForFree"])
+        self.assertEqual(data["learningResourceType"], "tutorial")
+        self.assertNotIn("image", data)
+        self.assertEqual(
+            data["author"],
+            [
+                {
+                    "@type": "Person",
+                    "name": self.user_author.username,
+                    "url": "{}{}".format(
+                        settings.ZDS_APP["site"]["url"],
+                        reverse("member-detail", kwargs={"user_name": self.user_author.username}),
+                    ),
+                }
+            ],
+        )
+        self.assertEqual(data["publisher"]["@type"], "Organization")
+        self.assertEqual(data["publisher"]["name"], settings.ZDS_APP["site"]["literal_name"])
+        self.assertIn("logo", data["publisher"])
+        # wordCount and timeRequired are derived from char_count, computed at publication time
+        self.assertIn("wordCount", data)
+        self.assertIn("timeRequired", data)
+        # the subcategory is exposed as "about"
+        self.assertIn(self.subcategory.title, [item["name"] for item in data["about"]])
+        # the tutorial has one part, referenced with hasPart
+        self.assertEqual(len(data["hasPart"]), 1)
+        part = data["hasPart"][0]
+        self.assertEqual(part["@type"], "Chapter")
+        self.assertEqual(part["name"], self.part1.title)
+        self.assertEqual(part["position"], self.part1.position_in_parent)
+        self.assertEqual(part["@id"], f"{content_url}{self.part1.slug}/")
+
+        # online article page
+        article = PublishedContentFactory(type="ARTICLE", author_list=[self.user_author])
+        url = PublishedContent.objects.get(content__pk=article.pk).get_absolute_url_online()
+        result = self.client.get(url)
+        self.assertEqual(result.status_code, 200)
+        data = self.extract_json_ld(result)
+        self.assertEqual(data["@type"], "Article")
+        self.assertEqual(data["learningResourceType"], "article")
+        self.assertEqual(data["headline"], article.title)
+        self.assertEqual([author["name"] for author in data["author"]], [self.user_author.username])
+
+        # online opinion page
+        opinion = PublishedContentFactory(type="OPINION", author_list=[self.user_author])
+        url = PublishedContent.objects.get(content__pk=opinion.pk).get_absolute_url_online()
+        result = self.client.get(url)
+        self.assertEqual(result.status_code, 200)
+        data = self.extract_json_ld(result)
+        self.assertEqual(data["@type"], "BlogPosting")
+        self.assertEqual(data["headline"], opinion.title)
+
+    def test_json_ld_on_container_pages(self):
+        """Parts and chapters get their own Chapter JSON-LD, linked with isPartOf/hasPart"""
+        self.client.logout()
+        site_url = settings.ZDS_APP["site"]["url"].rstrip("/")
+        base_url = reverse("tutorial:view", kwargs={"pk": self.tuto.pk, "slug": self.tuto.slug})
+        content_url = f"{site_url}{base_url}"
+        part_url = f"{content_url}{self.part1.slug}/"
+        chapter_url = f"{content_url}{self.part1.slug}/{self.chapter1.slug}/"
+
+        # online page of a part of the tutorial
+        result = self.client.get(
+            reverse(
+                "tutorial:view-container",
+                kwargs={"pk": self.tuto.pk, "slug": self.tuto.slug, "container_slug": self.part1.slug},
+            )
+        )
+        self.assertEqual(result.status_code, 200)
+        data = self.extract_json_ld(result)
+        self.assertEqual(data["@context"], "https://schema.org")
+        self.assertEqual(data["@type"], "Chapter")
+        self.assertEqual(data["@id"], part_url)
+        self.assertEqual(data["name"], self.part1.title)
+        self.assertEqual(data["position"], self.part1.position_in_parent)
+        # the part belongs to the whole content
+        self.assertEqual(data["isPartOf"]["@type"], "Book")
+        self.assertEqual(data["isPartOf"]["@id"], content_url)
+        # and contains the chapter
+        self.assertEqual(len(data["hasPart"]), 1)
+        self.assertEqual(data["hasPart"][0]["@type"], "Chapter")
+        self.assertEqual(data["hasPart"][0]["@id"], chapter_url)
+        self.assertEqual(data["hasPart"][0]["name"], self.chapter1.title)
+
+        # online page of a chapter of the tutorial
+        result = self.client.get(
+            reverse(
+                "tutorial:view-container",
+                kwargs={
+                    "pk": self.tuto.pk,
+                    "slug": self.tuto.slug,
+                    "parent_container_slug": self.part1.slug,
+                    "container_slug": self.chapter1.slug,
+                },
+            )
+        )
+        self.assertEqual(result.status_code, 200)
+        data = self.extract_json_ld(result)
+        self.assertEqual(data["@type"], "Chapter")
+        self.assertEqual(data["@id"], chapter_url)
+        self.assertEqual(data["name"], self.chapter1.title)
+        # the chapter belongs to the part
+        self.assertEqual(data["isPartOf"]["@type"], "Chapter")
+        self.assertEqual(data["isPartOf"]["@id"], part_url)
+        # extracts are anchors of the chapter page, they are not listed with hasPart
+        self.assertNotIn("hasPart", data)
+
+    def test_json_ld_goal_hint_is_additional_type(self):
+        """The goals resource_type_hint are added as additionalType, keeping the primary type"""
+        article = PublishedContentFactory(type="ARTICLE", author_list=[self.user_author])
+        article.licence = LicenceFactory(code="CC BY-NC-SA")
+        article.save()
+        article.goals.add(GoalFactory(resource_type_hint="LearningResource"))
+
+        published = PublishedContent.objects.get(content__pk=article.pk)
+        data = loads(published.get_json_ld())
+        self.assertEqual(data["@type"], "Article")
+        self.assertEqual(data["additionalType"], "LearningResource")
+        self.assertEqual(data["learningResourceType"], "article")
+        # CC licences are mapped to their canonical URL
+        self.assertEqual(data["license"], "https://creativecommons.org/licenses/by-nc-sa/4.0/")
+
+    def test_json_ld_is_cached(self):
+        """The JSON-LD of a published content is cached until the publication changes"""
+        published = PublishedContent.objects.get(pk=self.published.pk)
+        json_ld = published.get_json_ld()
+
+        # the second call is served from the cache, without any database query
+        with self.assertNumQueries(0):
+            self.assertEqual(published.get_json_ld(), json_ld)
+
+        # a republication (here a new update date) invalidates the cached value
+        published.update_date = datetime.datetime.now()
+        published.save()
+        new_json_ld = published.get_json_ld()
+        self.assertNotEqual(new_json_ld, json_ld)
+        self.assertIn(published.update_date.isoformat(), new_json_ld)
 
     def test_add_help_tuto(self):
         self.client.force_login(self.user_author)
