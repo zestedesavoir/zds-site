@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from django.contrib.auth.models import Permission, User
 from django.core.management import call_command
 from django.test import TestCase
@@ -59,21 +61,31 @@ class CommandsTestCase(TutorialTestMixin, TestCase):
         self.assertEqual(result.status_code, 200)
 
     def test_remove_old_ip_addresses(self):
+        old_profile = ProfileFactory()
+        old_profile.last_visit = datetime.now().replace(year=1999)
+        old_profile.save()
+        recent_profile = ProfileFactory()
+
         category = ForumCategoryFactory(position=1)
         forum = ForumFactory(category=category, position_in_category=1)
-        user = ProfileFactory().user
-        topic = TopicFactory(forum=forum, author=user)
-        old_post = PostFactory(topic=topic, author=user, position=1)
+        topic = TopicFactory(forum=forum, author=old_profile.user)
+        old_post = PostFactory(topic=topic, author=old_profile.user, position=1)
         old_post.pubdate = old_post.pubdate.replace(year=1999)
         old_post.save()
-        recent_post = PostFactory(topic=topic, author=user, position=2)
+        recent_post = PostFactory(topic=topic, author=recent_profile.user, position=2)
 
         self.assertNotEqual(old_post.ip_address, "")
         self.assertNotEqual(recent_post.ip_address, "")
+        self.assertNotEqual(old_profile.last_ip_address, "")
+        self.assertNotEqual(recent_profile.last_ip_address, "")
 
         call_command("remove_one_year_old_ip_addresses")
         old_post.refresh_from_db()
         recent_post.refresh_from_db()
+        old_profile.refresh_from_db()
+        recent_profile.refresh_from_db()
 
         self.assertEqual(old_post.ip_address, "")
         self.assertNotEqual(recent_post.ip_address, "")
+        self.assertEqual(old_profile.last_ip_address, "")
+        self.assertNotEqual(recent_profile.last_ip_address, "")
