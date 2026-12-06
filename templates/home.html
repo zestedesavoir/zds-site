@@ -17,6 +17,11 @@
 {% block searchbox_id %}search-home{% endblock %}
 
 
+{% block json_ld %}
+    <script type="application/ld+json">{{ json_ld|safe }}</script>
+{% endblock %}
+
+
 {# Don't show the subheader on the home page #}
 {% block subheader %}{% endblock %}
 

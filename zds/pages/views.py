@@ -1,3 +1,4 @@
+import json
 import random
 import sys
 from datetime import datetime
@@ -8,6 +9,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
+from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
@@ -29,10 +32,50 @@ except OSError:
     QUOTES = [settings.ZDS_APP["site"]["slogan"]]
 
 
+def get_home_json_ld() -> str:
+    """
+    Build the JSON-LD structured data (schema.org) of the home page: the site itself, seen as an
+    online serial publication (hence the ISSN of the editor), with a potential SearchAction.
+
+    :return: the structured data serialized as a JSON string, safe to embed in a ``<script>`` tag
+    """
+    site = settings.ZDS_APP["site"]
+    site_url = site["url"].rstrip("/")
+    data = {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "@id": site_url + "/#website",
+        "url": site_url + "/",
+        "name": site["literal_name"],
+        "inLanguage": "fr",
+        "publisher": {
+            "@type": "Organization",
+            "name": "Association {}".format(site["literal_name"]),
+            "url": "{}{}".format(site_url, reverse("pages-association")),
+            "logo": {"@type": "ImageObject", "url": "{}{}".format(site_url, static("images/logo.png"))},
+        },
+        "potentialAction": {
+            "@type": "SearchAction",
+            "target": {
+                "@type": "EntryPoint",
+                "urlTemplate": "{}{}?q={{search_term_string}}".format(site_url, reverse("search:query")),
+            },
+            "query-input": "required name=search_term_string",
+        },
+    }
+    if site["long_description"]:
+        data["description"] = site["long_description"]
+    if site["editor"]["issn"]:
+        data["issn"] = site["editor"]["issn"]
+    # prevent json from breaking HTML as the json_ld is marked as safe
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+
+
 def home(request):
     """Display the home page."""
 
     context = {
+        "json_ld": get_home_json_ld(),
         "featured_message": FeaturedMessage.objects.get_last_message(),
         "contents_count": PublishedContent.objects.count_contents(),
         "search_form": SearchForm(initial={}),
