@@ -1,6 +1,6 @@
 -r requirements.txt
 
-gunicorn==26.2.0
-mysqlclient==2.3.0
-sentry-sdk==2.73.0
-ujson==6.0.0
+gunicorn==27.0.1
+mysqlclient==2.3.2
+sentry-sdk==3.1.0
+ujson==6.1.0
