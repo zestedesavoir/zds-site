@@ -7,6 +7,7 @@ from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.models import User
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.template.loader import render_to_string
@@ -164,7 +165,10 @@ class RemoveContributorFromContent(LoggedWithReadWriteHability, SingleContentFor
     authorized_for_staff = True
 
     def form_valid(self, form):
-        contribution = get_object_or_404(ContentContribution, pk=form.cleaned_data["pk_contribution"])
+        # Make sure the contribution belongs to the content
+        contribution = get_object_or_404(
+            ContentContribution, Q(pk=form.cleaned_data["pk_contribution"]) & Q(content=self.object)
+        )
         user = contribution.user
         contribution.delete()
         signals.contributors_management.send(
