@@ -151,3 +151,18 @@ class RemoveContributorWorkflowTests(TutorialTestMixin, TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(list(ContentContribution.objects.all()), [self.contribution])
         self.check_signal(contributors_management, emitted=False)
+
+    @patch("zds.tutorialv2.signals.contributors_management")
+    def test_contribution_belongs_to_content(self, contributors_management):
+        # Test that removing from a content I authored a contribution belonging
+        # to another content doesn't remove the contribution. Otherwise it's a
+        # security issue, I could remove contributions from any content.
+        outsider = ProfileFactory().user
+        content_out = PublishableContentFactory(author_list=[outsider])
+        self.client.force_login(outsider)
+        response = self.client.post(
+            reverse("content:remove-contributor", kwargs={"pk": content_out.pk}),
+            {"pk_contribution": self.contribution.pk},
+        )
+        self.assertEqual(response.status_code, 404)
+        self.check_signal(contributors_management, emitted=False)
