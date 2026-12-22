@@ -7,6 +7,7 @@
 {% load times %}
 {% load feminize %}
 {% load pluralize_fr %}
+{% load json_ld %}
 
 {% block title %}
     {{ container.title }} - {{ content.title }}
@@ -33,6 +34,13 @@
         {% include "tutorialv2/includes/meta/image_illu.part.html" with content=content %}
     {% endspaceless %}{% endblock %}
 {% endif %}
+
+
+{% block json_ld %}
+    {% if display_config.online_config.show_json_ld %}
+        <script type="application/ld+json">{{ public_object|json_ld:container|safe }}</script>
+    {% endif %}
+{% endblock %}
 
 {% block breadcrumb %}
     {% for item in breadcrumb_items %}

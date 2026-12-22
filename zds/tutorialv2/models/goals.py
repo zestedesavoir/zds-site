@@ -28,6 +28,9 @@ class Goal(models.Model):
             RegexValidator("^" + SLUG_UNCLASSIFIED + "$", message=_("Ce slug est réservé."), inverse_match=True)
         ],
     )
+    resource_type_hint = models.CharField(
+        "JSONLD Resource Type this goal matches", max_length=80, null=True, blank=True
+    )
 
     def __str__(self):
         return self.name

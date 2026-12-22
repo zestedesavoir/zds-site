@@ -9,6 +9,7 @@
 {% load pluralize_fr %}
 {% load set %}
 {% load date %}
+{% load json_ld %}
 
 
 {% if display_config.online_config.show_dcmi_card %}
@@ -56,6 +57,13 @@
         {% include "tutorialv2/includes/meta/opengraph.part.html" %}
     {% endblock %}
 {% endif %}
+
+
+{% block json_ld %}
+    {% if display_config.online_config.show_json_ld %}
+        <script type="application/ld+json">{{ public_object|json_ld|safe }}</script>
+    {% endif %}
+{% endblock %}
 
 
 {% block breadcrumb %}
