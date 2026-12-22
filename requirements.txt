@@ -1,33 +1,33 @@
 # Implicit dependencies (optional dependencies of dependencies)
 crispy-forms-bootstrap2==2024.1
-social-auth-app-django==7.2.0
+social-auth-app-django==8.3.0
 # Explicit dependencies (references in code)
 beautifulsoup4==4.15.0
 django-crispy-forms==2.7
 django-model-utils==5.0.0
 django-recaptcha==4.1.0
-Django==5.2.18
+Django==5.2.20
 easy-thumbnails[svg]==2.10.1
 factory-boy==3.3.3
-geoip2==5.3.0
+geoip2==5.4.0
 GitPython==3.2.1
 homoglyphs==2.0.4
-lxml==6.1.3
+lxml==6.2.1
 Pillow==13.0.0
 pymemcache==4.0.0
 requests==2.34.2
-typesense==2.1.1
+typesense==2.2.0
 ua-parser==1.0.2
 
 # Api dependencies
 django-cors-headers==4.9.0
 django-filter==26.2
-django-oauth-toolkit==3.4.1
+django-oauth-toolkit==3.4.2
 djangorestframework==3.18.3
 drf-extensions==0.8.0
 dry-rest-permissions==0.1.10 # last version from 2018
 drf-yasg==1.21.18
 
 # Dependencies for slug generation, please be extra careful with those
-django-uuslug==2.0.0
-python-slugify==9.1.3
+django-uuslug==3.0.0
+python-slugify==9.2.1
